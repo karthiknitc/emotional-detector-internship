@@ -1,0 +1,23 @@
+# Python & IDE
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+.vscode/
+
+# Datasets (download locally/Colab to train, do not push raw datasets)
+animal_data/
+datasets/
+*.zip
+*.tar.gz
+
+# Training run logs & checkpoints (keep only final best.pt if needed)
+runs_animal/
+runs/
+
+
+# Attendance runtime folders/logs (keep sample csv if you want, or ignore runtime csvs)
+students/
+attendance_*.csv
