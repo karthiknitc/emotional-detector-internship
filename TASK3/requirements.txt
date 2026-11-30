@@ -1,0 +1,6 @@
+ultralytics
+lap
+tensorflow
+opencv-python
+pillow
+numpy

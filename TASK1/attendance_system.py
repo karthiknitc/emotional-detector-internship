@@ -7,13 +7,37 @@ from datetime import datetime, time
 from keras.layers import Input, Conv2D, BatchNormalization, Activation, MaxPooling2D, Dropout, Flatten, Dense
 from keras.models import Model
 
+# ================= PATHS =================
+# Folder layout:
+#   Emotion_detection/            <- ROOT_DIR  (shared emotion model + cascade)
+#       model_a1.json, model_weights1.h5, haarcascade_frontalface_default.xml
+#       TASK1/                    <- BASE_DIR  (this script, students, outputs)
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+ROOT_DIR = os.path.dirname(BASE_DIR)
+
+
+def find_shared_file(filename):
+    """Look next to this script first, then in the parent (Emotion_detection) folder."""
+    for folder in (BASE_DIR, ROOT_DIR):
+        path = os.path.join(folder, filename)
+        if os.path.exists(path):
+            return path
+    raise FileNotFoundError(
+        f"Could not find '{filename}' in {BASE_DIR} or {ROOT_DIR}. "
+        "Place it in one of those folders."
+    )
+
+
+# Files that live in TASK1 (created/used by this script)
+STUDENTS_DIR = os.path.join(BASE_DIR, "students")
+RECOGNIZER_PATH = os.path.join(BASE_DIR, "student_recognizer.yml")
+LABELS_PATH = os.path.join(BASE_DIR, "student_labels.json")
+
+# Shared files from the Emotion_detection folder
+MODEL_WEIGHTS = find_shared_file("model_weights1.h5")
+CASCADE_PATH = find_shared_file("haarcascade_frontalface_default.xml")
+
 # ================= CONFIGURATION =================
-STUDENTS_DIR = "students"
-MODEL_JSON = "model_a1.json"
-MODEL_WEIGHTS = "model_weights1.h5"
-CASCADE_PATH = "haarcascade_frontalface_default.xml"
-RECOGNIZER_PATH = "student_recognizer.yml"
-LABELS_PATH = "student_labels.json"
 
 EMOTIONS_LIST = ["Angry", "Disgust", "Fear", "Happy", "Neutral", "Sad", "Surprise"]
 
@@ -258,7 +282,7 @@ def run_attendance():
             })
 
     df = pd.DataFrame(rows)
-    output_file = f"attendance_{datetime.now().strftime('%Y-%m-%d')}.csv"
+    output_file = os.path.join(BASE_DIR, f"attendance_{datetime.now().strftime('%Y-%m-%d')}.csv")
     df.to_csv(output_file, index=False)
     print(f"\nAttendance saved to {output_file}")
     print(df.to_string(index=False))
