@@ -36,7 +36,7 @@ The first run downloads MediaPipe's hand model, so it needs internet.
 
 ## Results
 
-_To fill in after training: see `results/metrics.txt` and `results/confusion_matrix.png`._
+Test accuracy **99.6%** on 240 held-out samples (6 signs, one signer). Accuracy for other people is likely lower. See `results/metrics.txt` and `results/confusion_matrix.png`.
 
 ## Limitations
 

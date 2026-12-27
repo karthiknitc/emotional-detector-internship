@@ -34,6 +34,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent
 DETECTOR_WEIGHTS = ROOT / "weights" / "detector.pt"
 AGE_WEIGHTS = ROOT / "weights" / "age_model.keras"
+PERSON_WEIGHTS = ROOT / "weights" / "person_detector.pt"   # YOLOv8n pre-trained on COCO
 FACE_CASCADE = ROOT / "weights" / "haarcascade_frontalface_default.xml"
 RESULTS_DIR = ROOT / "results"
 
@@ -237,6 +238,7 @@ class Analyzer:
             raise FileNotFoundError(f"Detector weights not found: {detector_path}")
         self.detector = YOLO(str(detector_path))
         self.names = self.detector.names
+        self.person_detector = YOLO(str(PERSON_WEIGHTS))
         self.conf = conf
         self.imgsz = imgsz
 
@@ -342,6 +344,32 @@ class Analyzer:
             out.append(best)
         return out
 
+    def _missed_people(self, frame, people):
+        """People with no face or sleep box (often closed eyes): find them with a person
+        detector, then ask the sleep detector about each one."""
+        r = self.person_detector.predict(frame, conf=0.5, classes=[0], imgsz=self.imgsz, verbose=False)[0]
+        extra = []
+        for xyxy in r.boxes.xyxy.cpu().numpy():
+            box = tuple(int(v) for v in xyxy)
+            x1, y1, x2, y2 = box
+            covered = False
+            for p in people:
+                a, b, c, d = p.box
+                # compare with the head point of each person already found
+                head = ((a + c) / 2, (b + d) / 2) if p.source == "face" else ((a + c) / 2, b + 0.25 * (d - b))
+                covered = covered or _contains(box, head) or _iou(box, p.box) > 0.4
+            crop = _crop(frame, x1, y1, x2, y2)
+            if covered or crop is None:
+                continue
+            res = self.detector.predict(crop, conf=0.25, imgsz=self.imgsz, verbose=False)[0]
+            dets = self._read(res, x1, y1)
+            best = max(dets, key=lambda d: d["conf"]) if dets else None
+            if best is not None and best["sleeping"]:
+                extra.append(Person(box, best["name"], best["conf"], True, source="body"))
+            else:
+                extra.append(Person(box, "awake", best["conf"] if best else 0.0, False, source="body"))
+        return extra
+
     def _predict_ages(self, frame, sleepers):
         if self.age_model is None or not sleepers:
             return
@@ -386,6 +414,8 @@ class Analyzer:
         for d in dets:
             if not any(_contains(d["box"], ((f[0] + f[2]) / 2, (f[1] + f[3]) / 2)) for f in faces):
                 people.append(Person(d["box"], d["name"], d["conf"], d["sleeping"], source="body"))
+
+        people += self._missed_people(frame, people)
 
         for p in people:
             x1, y1, x2, y2 = p.box

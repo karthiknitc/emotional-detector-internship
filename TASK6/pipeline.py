@@ -38,7 +38,7 @@ class Analyzer:
         from ultralytics import YOLO
 
         self.conf = conf
-        self.detector = YOLO("yolov8n.pt")
+        self.detector = YOLO(str(HERE / "weights" / "yolov8n.pt"))
         # run PyTorch once before TensorFlow is imported (same crash workaround as Task 3)
         self.detector.predict(np.zeros((64, 64, 3), np.uint8), imgsz=64, verbose=False)
         import keras

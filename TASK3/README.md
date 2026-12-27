@@ -11,7 +11,9 @@ This builds on my training project (YOLOv8 detection on a Roboflow dataset, trai
 | 1. Find people, classify `awake` / `sleeping` | YOLOv8n detector | Roboflow dataset, trained on Kaggle |
 | 2. Age of each sleeping person | MobileNetV2 regressor on the cropped face (20% padding) | UTKFace, trained on Kaggle |
 
-The detector runs once per frame, so the total people count and the sleeping count come from the same pass. The age model only runs on boxes labelled sleeping. In video, people are tracked (ByteTrack) and each person's age is the median of their last 15 predictions, which reduces jitter.
+The detector runs once per frame, so the total people count and the sleeping count come from the same pass. The age model only runs on boxes labelled sleeping. In video, people are tracked (by head position) and each person's age is the median of their last 15 predictions, which reduces jitter.
+
+People whose face is not found (often because their eyes are closed) are picked up by a second, pre-trained YOLOv8n person detector (`weights/person_detector.pt`).
 
 ## Outputs
 
@@ -33,7 +35,7 @@ TASK3/
     age_model.keras      age model (from Kaggle)
   notebooks/
     age_model_utkface.ipynb
-    detector_train.ipynb (added after the dataset is chosen)
+    detector_train.ipynb
   results/               sample outputs
 ```
 
@@ -61,7 +63,13 @@ Use the same TensorFlow major version locally as in the Kaggle notebook when loa
 
 ## Results
 
-_To fill in after training: dataset name/link and licence, class counts, detector mAP50, age MAE, and sample images in `results/`._
+| Model | Metric | Score |
+|---|---|---|
+| Awake / sleeping detector (YOLOv8n) | mAP50 / precision / recall | 0.984 / 0.966 / 0.978 |
+| Same detector on group collages | mAP50 | 0.976 |
+| Age model | test mean absolute error | 5.9 years |
+
+Dataset: [Roboflow sleep-detection](https://universe.roboflow.com/trial-bescy/sleep-detection-dhiyn-kmqkh/dataset/1) and UTKFace. Charts are in `results/`.
 
 ## Limitations
 

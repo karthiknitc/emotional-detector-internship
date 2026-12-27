@@ -2,9 +2,7 @@ import tkinter as tk
 from tkinter import filedialog
 from tkinter import *
 
-from sklearn import metrics
-
-from keras.models import model_from_json
+from keras import Model, layers
 from PIL import Image, ImageTk
 import numpy as np
 import cv2
@@ -12,14 +10,24 @@ import cv2
 # donwload haarcascade_frontalface_default from here "https://github.com/opencv/opencv/tree/master/data/haarcascades"
 
 
-def FacialExpressionModel(json_file, weights_file):
-    with open(json_file,"r") as file:
-        loaded_model_json = file.read()
-        model = model_from_json(loaded_model_json)
-
+def FacialExpressionModel(weights_file):
+    # architecture rebuilt in code, so the saved weights load on current Keras
+    inputs = layers.Input((48, 48, 1))
+    x = inputs
+    for filters, size in ((64, 3), (128, 5), (512, 3), (512, 3)):
+        x = layers.Conv2D(filters, size, padding="same")(x)
+        x = layers.BatchNormalization()(x)
+        x = layers.Activation("relu")(x)
+        x = layers.MaxPooling2D()(x)
+        x = layers.Dropout(0.25)(x)
+    x = layers.Flatten()(x)
+    for units in (256, 512):
+        x = layers.Dense(units)(x)
+        x = layers.BatchNormalization()(x)
+        x = layers.Activation("relu")(x)
+        x = layers.Dropout(0.25)(x)
+    model = Model(inputs, layers.Dense(7, activation="softmax")(x))
     model.load_weights(weights_file)
-    model.compile(optimizer ='adam', loss='categorical_crossentropy', metrics = ['accuracy'])
-
     return model
 
 top =tk.Tk()
@@ -31,7 +39,7 @@ label1 = Label(top, background='#CDCDCD', font=('arial',15,'bold'))
 sign_image = Label(top)
 
 facec = cv2.CascadeClassifier('haarcascade_frontalface_default.xml')
-model = FacialExpressionModel("model_a1.json","model_weights1.h5")
+model = FacialExpressionModel("model_weights1.h5")
 
 
 EMOTIONS_LIST = ["Angry","Disgust","Fear","Happy","Neutral","Sad","Surprise"]

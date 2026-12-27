@@ -47,7 +47,7 @@ END_TIME = time(10, 0)
 
 # Set to True ONLY while testing outside 9:30 AM - 10:00 AM.
 # Keep False for final submission/demo!
-BYPASS_TIME_CHECK = True
+BYPASS_TIME_CHECK = False
 
 # Lower confidence = stricter match in LBPH (typically 60-85 works well)
 MATCH_THRESHOLD = 80

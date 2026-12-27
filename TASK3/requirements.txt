@@ -1,5 +1,5 @@
 ultralytics
 tensorflow
-opencv-python
+opencv-python<5
 pillow
 numpy

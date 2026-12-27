@@ -1,0 +1,11 @@
+tensorflow
+opencv-python<5
+opencv-contrib-python<5
+ultralytics
+mediapipe
+scikit-learn==1.10.0
+joblib
+numpy
+pandas
+pillow
+matplotlib
