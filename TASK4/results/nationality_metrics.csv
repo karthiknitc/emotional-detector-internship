@@ -1,0 +1,6 @@
+test accuracy,0.8086
+class,precision,recall,images
+Indian,0.763,0.719,398
+United States,0.855,0.859,1008
+African,0.790,0.890,453
+Other,0.766,0.708,513

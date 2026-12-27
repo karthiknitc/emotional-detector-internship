@@ -1,0 +1,14 @@
+Test accuracy (unseen bursts): 0.9958
+
+              precision    recall  f1-score   support
+
+        Good       1.00      0.97      0.99        40
+       Hello       1.00      1.00      1.00        40
+  I love you       1.00      1.00      1.00        40
+          No       1.00      1.00      1.00        40
+       Peace       1.00      1.00      1.00        40
+         Yes       0.98      1.00      0.99        40
+
+    accuracy                           1.00       240
+   macro avg       1.00      1.00      1.00       240
+weighted avg       1.00      1.00      1.00       240

@@ -1,0 +1,44 @@
+# Task 5: Sign Language Detection
+
+Recognises a few signs from an uploaded image or the live webcam, **only between 6 PM and 10 PM** (computer's local time).
+
+## How it works
+
+MediaPipe (pre-trained, by Google) finds 21 points on the hand. Our own Random Forest classifier, trained on samples we record, turns those points into a word.
+
+## Words
+
+| Word       | Hand shape                                  |
+| ---------- | ------------------------------------------- |
+| Hello      | open palm, fingers up                       |
+| I love you | thumb, index and little finger out          |
+| Yes        | closed fist                                 |
+| No         | index and middle fingers touching the thumb |
+| Good       | thumbs up                                   |
+| Peace      | index and middle fingers in a V             |
+
+These are still hand poses. Signs that need movement (as some do in real sign languages) are simplified to one pose.
+
+## Run
+
+Use a separate virtual environment, because MediaPipe installs a newer OpenCV than Tasks 3 and 4 use.
+
+```
+python -m venv venv
+venv\Scripts\activate
+pip install -r requirements.txt
+python collect.py              (press 1-6 to pick a word, SPACE to record)
+python train.py
+python gui.py                  (6 PM - 10 PM)
+```
+
+The first run downloads MediaPipe's hand model, so it needs internet.
+
+## Results
+
+_To fill in after training: see `results/metrics.txt` and `results/confusion_matrix.png`._
+
+## Limitations
+
+- Trained on one person's hands, so it may be weaker for others.
+- One hand at a time, no sentences or moving signs.
