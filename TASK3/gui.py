@@ -189,9 +189,11 @@ class App(tk.Tk):
                 kind = msg[0]
                 if kind == "ready":
                     self.analyzer = msg[1]
-                    note = f"  ({self.analyzer.age_error})" if self.analyzer.age_error else ""
-                    self.status.set("Ready." + note)
+                    self.status.set("Ready." + ("  (some models could not be loaded)"
+                                                if (self.analyzer.age_error or self.analyzer.face_error) else ""))
                     self._set_buttons(True)
+                    if self.analyzer.face_error:
+                        messagebox.showwarning("Face finder", self.analyzer.face_error)
                     if self.analyzer.age_error:
                         messagebox.showwarning("Age model", self.analyzer.age_error +
                                                "\n\nSleeping people will be shown without an age.")

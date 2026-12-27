@@ -1,5 +1,4 @@
 ultralytics
-lap
 tensorflow
 opencv-python
 pillow
