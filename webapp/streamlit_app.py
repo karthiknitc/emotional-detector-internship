@@ -267,11 +267,14 @@ def page_attendance():
     st.download_button("Download CSV", csv, f"attendance_{today}.csv", "text/csv")
 
 
-def animals_on(model, frame):
+def animals_on(model, frame, thorough=False):
     out, carnivores, names = frame.copy(), 0, []
-    for box in model(frame, conf=0.25, verbose=False)[0].boxes:
-        name = model.names[int(box.cls[0])]
-        x1, y1, x2, y2 = map(int, box.xyxy[0])
+    if thorough:    # single images: two passes (too slow for video)
+        found = load_module("animal_detect", "TASK2/detect.py").detect(model, frame)
+    else:
+        found = [(model.names[int(b.cls[0])], float(b.conf[0]), tuple(map(int, b.xyxy[0])))
+                 for b in model(frame, conf=0.25, verbose=False)[0].boxes]
+    for name, _, (x1, y1, x2, y2) in found:
         meat = name.lower() in CARNIVORES
         color = (0, 0, 255) if meat else (0, 200, 0)
         carnivores += meat
@@ -291,7 +294,7 @@ def page_animals():
         frame = photo("ani")
         if frame is None:
             return
-        out, meat, names = animals_on(load("animals"), frame)
+        out, meat, names = animals_on(load("animals"), frame, thorough=True)
         show(out)
         st.write("Animals:", ", ".join(names) or "none")
         popup(f"Carnivorous animals detected: {meat}")

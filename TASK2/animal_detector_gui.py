@@ -17,6 +17,8 @@ import cv2
 from PIL import Image, ImageTk
 from ultralytics import YOLO
 
+from detect import detect
+
 # Weights are looked up next to this script, so it works from any working directory.
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 WEIGHTS_PATH = os.path.join(BASE_DIR, "animal_best.pt")
@@ -93,17 +95,18 @@ class AnimalDetectorApp:
         return True
 
     # ---------------- Detection ----------------
-    def annotate_frame(self, frame):
+    def annotate_frame(self, frame, thorough=False):
         """Runs detection, draws boxes, returns (frame, carnivore_count, total_count, species_list)."""
-        results = self.model(frame, conf=CONF_THRESHOLD, verbose=False)[0]
+        if thorough:    # single images: two passes (too slow for video)
+            found = detect(self.model, frame, CONF_THRESHOLD)
+        else:
+            found = [(self.model.names[int(b.cls[0])], float(b.conf[0]), tuple(map(int, b.xyxy[0])))
+                     for b in self.model(frame, conf=CONF_THRESHOLD, verbose=False)[0].boxes]
         carnivores = 0
         total = 0
         species_found = []
 
-        for box in results.boxes:
-            species = self.model.names[int(box.cls[0])]
-            conf = float(box.conf[0])
-            x1, y1, x2, y2 = map(int, box.xyxy[0])
+        for species, conf, (x1, y1, x2, y2) in found:
 
             is_carnivore = species.lower() in CARNIVORES
             color = RED if is_carnivore else GREEN
@@ -147,7 +150,7 @@ class AnimalDetectorApp:
             messagebox.showerror("Error", "Could not read that image.")
             return
 
-        annotated, carn_count, total, species = self.annotate_frame(frame)
+        annotated, carn_count, total, species = self.annotate_frame(frame, thorough=True)
         self.show_in_preview(annotated)
 
         summary = ", ".join(sorted(set(species))) if species else "none"
