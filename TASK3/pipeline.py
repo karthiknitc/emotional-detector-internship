@@ -130,6 +130,24 @@ def _area(b) -> float:
     return max(0, b[2] - b[0]) * max(0, b[3] - b[1])
 
 
+def _near_face(det_box, face_box) -> bool:
+    """True if det_box overlaps face_box or sits directly on its chin/neck."""
+    if _iou(det_box, face_box) > 0.12:
+        return True
+    fx1, fy1, fx2, fy2 = face_box
+    dx1, dy1, dx2, dy2 = det_box
+    fw, fh = max(1, fx2 - fx1), max(1, fy2 - fy1)
+    horiz = max(0, min(fx2, dx2) - max(fx1, dx1)) / max(1, min(fw, dx2 - dx1))
+    in_neck_band = (fy1 - 0.2 * fh) <= dy1 <= (fy2 + 0.6 * fh)
+    return horiz > 0.45 and in_neck_band
+
+
+def _rotate(img, angle: float):
+    h, w = img.shape[:2]
+    mat = cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1.0)
+    return cv2.warpAffine(img, mat, (w, h), borderMode=cv2.BORDER_REPLICATE)
+
+
 def _crop(frame, x1, y1, x2, y2):
     """Crop a region that may extend past the frame; the missing part is filled black."""
     x1, y1, x2, y2 = int(round(x1)), int(round(y1)), int(round(x2)), int(round(y2))
@@ -266,7 +284,7 @@ class Analyzer:
                 f"so people it cannot see are missed.\n\nOpenCV in use: {getattr(cv2, '__version__', '?')} "
                 f"at {getattr(cv2, '__file__', '?')}\n\nFix: run\n"
                 "pip uninstall -y opencv-python opencv-python-headless opencv-contrib-python\n"
-                'pip install "opencv-python<5"')
+                'pip install "opencv-contrib-python<5"')
 
         self.age_model = None
         self.age_error = None
@@ -317,7 +335,12 @@ class Analyzer:
                     break
             if dup is None:
                 keep.append(d)
-            elif PREFER_SLEEPING and d["sleeping"] and not keep[dup]["sleeping"]:
+            elif (
+                PREFER_SLEEPING
+                and d["sleeping"]
+                and not keep[dup]["sleeping"]
+                and d["conf"] >= keep[dup]["conf"] - 0.15
+            ):
                 keep[dup] = d
         return keep
 
@@ -332,7 +355,9 @@ class Analyzer:
             offs.append((x1, y1))
         if not crops:
             return out
-        results = self.detector.predict(crops, conf=0.30, imgsz=self.imgsz, verbose=False)
+        results = self.detector.predict(
+            crops, conf=0.30, imgsz=self.imgsz, agnostic_nms=True, verbose=False
+        )
         for f, (ox, oy), r in zip(faces, offs, results):
             cen = ((f[0] + f[2]) / 2, (f[1] + f[3]) / 2)
             dets = self._merge(self._read(r, ox, oy))
@@ -345,29 +370,69 @@ class Analyzer:
         return out
 
     def _missed_people(self, frame, people):
-        """People with no face or sleep box (often closed eyes): find them with a person
-        detector, then ask the sleep detector about each one."""
-        r = self.person_detector.predict(frame, conf=0.5, classes=[0], imgsz=self.imgsz, verbose=False)[0]
+        """People missed by face/sleep boxes (e.g. closed eyes or tilted heads): find them with
+        the person detector, then ask the sleep detector on head-focused and rotated crops."""
+        h_img, w_img = frame.shape[:2]
+        r = self.person_detector.predict(frame, conf=0.45, classes=[0], imgsz=self.imgsz, verbose=False)[0]
+        if r.boxes is None or not len(r.boxes):
+            return []
+
         extra = []
         for xyxy in r.boxes.xyxy.cpu().numpy():
             box = tuple(int(v) for v in xyxy)
             x1, y1, x2, y2 = box
+            bw, bh = x2 - x1, y2 - y1
             covered = False
             for p in people:
                 a, b, c, d = p.box
-                # compare with the head point of each person already found
                 head = ((a + c) / 2, (b + d) / 2) if p.source == "face" else ((a + c) / 2, b + 0.25 * (d - b))
-                covered = covered or _contains(box, head) or _iou(box, p.box) > 0.4
-            crop = _crop(frame, x1, y1, x2, y2)
-            if covered or crop is None:
+                covered = covered or _contains(box, head) or _iou(box, p.box) > 0.35
+            if covered:
                 continue
-            res = self.detector.predict(crop, conf=0.25, imgsz=self.imgsz, verbose=False)[0]
-            dets = self._read(res, x1, y1)
-            best = max(dets, key=lambda d: d["conf"]) if dets else None
-            if best is not None and best["sleeping"]:
-                extra.append(Person(box, best["name"], best["conf"], True, source="body"))
+
+            # Head-and-shoulders crop (top 65% of person box, slightly padded) + tilted retries
+            hx1, hy1 = int(round(x1 - 0.1 * bw)), int(round(y1 - 0.1 * bh))
+            hx2, hy2 = int(round(x2 + 0.1 * bw)), int(round(y1 + 0.65 * bh))
+            head_crop = _crop(frame, hx1, hy1, hx2, hy2)
+            full_crop = _crop(frame, x1, y1, x2, y2)
+            if head_crop is None and full_crop is None:
+                continue
+
+            views = []
+            if head_crop is not None:
+                views.append((head_crop, (hx1, hy1), True))
+                views.append((_rotate(head_crop, -30), None, False))
+                views.append((_rotate(head_crop, 30), None, False))
+            if full_crop is not None:
+                views.append((full_crop, (x1, y1), True))
+
+            results = self.detector.predict(
+                [v[0] for v in views], conf=0.25, imgsz=self.imgsz, agnostic_nms=True, verbose=False
+            )
+
+            best_sleep, best_awake = None, None
+            tight_box, tight_conf = None, -1.0
+            for (_, offset, can_map), res in zip(views, results):
+                dx, dy = offset if offset is not None else (0, 0)
+                for d in self._merge(self._read(res, dx, dy)):
+                    if d["sleeping"]:
+                        if best_sleep is None or d["conf"] > best_sleep["conf"]:
+                            best_sleep = d
+                        if can_map and d["conf"] > tight_conf:
+                            bx1, by1, bx2, by2 = d["box"]
+                            tight_box = (max(0, bx1), max(0, by1), min(w_img, bx2), min(h_img, by2))
+                            tight_conf = d["conf"]
+                    else:
+                        if best_awake is None or d["conf"] > best_awake["conf"]:
+                            best_awake = d
+
+            if best_sleep is not None and (
+                best_awake is None or best_sleep["conf"] >= best_awake["conf"] - 0.10
+            ):
+                draw_box = tight_box if tight_box is not None else box
+                extra.append(Person(draw_box, best_sleep["name"], best_sleep["conf"], True, source="body"))
             else:
-                extra.append(Person(box, "awake", best["conf"] if best else 0.0, False, source="body"))
+                extra.append(Person(box, "awake", best_awake["conf"] if best_awake else 0.0, False, source="body"))
         return extra
 
     def _predict_ages(self, frame, sleepers):
@@ -391,15 +456,17 @@ class Analyzer:
 
     def process(self, frame, track: bool = False) -> FrameResult:
         faces = self._faces(frame)
-        r = self.detector.predict(frame, conf=self.conf, imgsz=self.imgsz, verbose=False)[0]
+        r = self.detector.predict(
+            frame, conf=self.conf, imgsz=self.imgsz, agnostic_nms=True, verbose=False
+        )[0]
         dets = self._merge(self._read(r))
 
         people, need_crop = [], []
         for f in faces:
-            cen = ((f[0] + f[2]) / 2, (f[1] + f[3]) / 2)
+            eye_pt = ((f[0] + f[2]) / 2, f[1] + 0.35 * (f[3] - f[1]))
             fa = max(1, _area(f))
             # a detector box that belongs to this face (not a huge box around a whole group)
-            mine = [d for d in dets if _contains(d["box"], cen) and _area(d["box"]) <= 12 * fa]
+            mine = [d for d in dets if _contains(d["box"], eye_pt) and _area(d["box"]) <= 12 * fa]
             if mine:
                 d = max(mine, key=lambda d: (d["sleeping"] and PREFER_SLEEPING, d["conf"]))
                 people.append(Person(f, d["name"], d["conf"], d["sleeping"], source="face"))
@@ -412,7 +479,10 @@ class Analyzer:
 
         # detector boxes with no face inside (e.g. a sleeper whose head is down): extra people
         for d in dets:
-            if not any(_contains(d["box"], ((f[0] + f[2]) / 2, (f[1] + f[3]) / 2)) for f in faces):
+            if not any(
+                _contains(d["box"], ((f[0] + f[2]) / 2, (f[1] + f[3]) / 2)) or _near_face(d["box"], f)
+                for f in faces
+            ):
                 people.append(Person(d["box"], d["name"], d["conf"], d["sleeping"], source="body"))
 
         people += self._missed_people(frame, people)
