@@ -9,4 +9,5 @@ YOLOv8n trained on a Roboflow wild-animal dataset (bear, cheetah, cow, elephant,
 Run `python animal_detector_gui.py`. Training notebook: `animal_training_kaggle.ipynb`.
 
 Dataset :https://app.roboflow.com/trial-bescy/animals-ytmnj
+
 Only the seven listed animals can be detected.

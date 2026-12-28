@@ -21,12 +21,9 @@ These are still hand poses. Signs that need movement (as some do in real sign la
 
 ## Run
 
-Use a separate virtual environment, because MediaPipe installs a newer OpenCV than Tasks 3 and 4 use.
+Use the single environment from the repository root (`pip install -r requirements.txt` there), then run these from `TASK5`.
 
 ```
-python -m venv venv
-venv\Scripts\activate
-pip install -r requirements.txt
 python collect.py              (press 1-6 to pick a word, SPACE to record)
 python train.py
 python gui.py                  (6 PM - 10 PM)
@@ -42,3 +39,5 @@ Test accuracy **99.6%** on 240 held-out samples (6 signs, one signer). Accuracy 
 
 - Trained on one person's hands, so it may be weaker for others.
 - One hand at a time, no sentences or moving signs.
+
+For testing only, tick **Demo mode** to ignore the time limit. It is off by default.

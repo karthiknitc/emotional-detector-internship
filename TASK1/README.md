@@ -8,3 +8,5 @@ Recognises registered students from the webcam, records their emotion and time, 
 - Output: `attendance_YYYY-MM-DD.csv`
 
 Run `python attendance_system.py`, then: 1 register a student, 2 train, 3 start attendance (press `q` to save).
+
+For testing only, option **5** turns on demo mode, which ignores the time limit. It is off by default.

@@ -289,13 +289,15 @@ def run_attendance():
 
 
 def main():
+    global BYPASS_TIME_CHECK
     while True:
         print("\n=== Attendance System Model ===")
         print("1. Register a Student")
         print("2. Train Student Recognition Model")
         print("3. Start Live Attendance")
         print("4. Exit")
-        choice = input("Choose an option (1-4): ").strip()
+        print(f"5. Demo mode, ignores the time limit: {'ON' if BYPASS_TIME_CHECK else 'OFF'}")
+        choice = input("Choose an option (1-5): ").strip()
 
         if choice == "1":
             register_student()
@@ -305,6 +307,8 @@ def main():
             run_attendance()
         elif choice == "4":
             break
+        elif choice == "5":
+            BYPASS_TIME_CHECK = not BYPASS_TIME_CHECK
         else:
             print("Invalid option.")
 

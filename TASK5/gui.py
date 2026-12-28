@@ -29,6 +29,8 @@ class App(tk.Tk):
         self.btn_stop = ttk.Button(top, text="Stop Camera", command=self.stop_camera, state="disabled")
         for b in (self.btn_img, self.btn_cam, self.btn_stop):
             b.pack(side="left", padx=(0, 6))
+        self.demo = tk.BooleanVar(value=False)      # testing only
+        ttk.Checkbutton(top, text="Demo mode (ignore time limit)", variable=self.demo).pack(side="right")
         self.status = tk.StringVar()
         ttk.Label(top, textvariable=self.status).pack(side="left", padx=10)
 
@@ -41,11 +43,14 @@ class App(tk.Tk):
         self.check_time()
 
     # ---- time window ---------------------------------------------------------
+    def open_now(self):
+        return self.demo.get() or c.is_open()
+
     def check_time(self):
-        if c.is_open():
+        if self.open_now():
             self.btn_img.config(state="normal")
             self.btn_cam.config(state="disabled" if self.cap else "normal")
-            self.status.set("Open (6 PM - 10 PM)")
+            self.status.set("Demo mode: time limit off" if self.demo.get() else "Open (6 PM - 10 PM)")
         else:
             self.stop_camera()
             self.btn_img.config(state="disabled")
@@ -82,10 +87,10 @@ class App(tk.Tk):
 
     # ---- actions -------------------------------------------------------------
     def upload(self):
-        if not c.is_open():
+        if not self.open_now():
             return
         path = filedialog.askopenfilename(filetypes=[("Images", "*.jpg *.jpeg *.png *.bmp *.webp")])
-        if not path or not c.is_open():
+        if not path or not self.open_now():
             return
         self.stop_camera()
         try:
@@ -99,7 +104,7 @@ class App(tk.Tk):
         self.result.set(f"{word}  ({conf:.0%})" if word else "No hand found")
 
     def start_camera(self):
-        if not c.is_open() or self.cap:
+        if not self.open_now() or self.cap:
             return
         try:
             self.load()
@@ -119,7 +124,7 @@ class App(tk.Tk):
     def next_frame(self, cap):
         if self.cap is not cap:
             return
-        if not c.is_open():
+        if not self.open_now():
             self.stop_camera()
             return
         ok, frame = cap.read()
