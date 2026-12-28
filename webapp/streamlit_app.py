@@ -142,17 +142,25 @@ def largest_face(cascade, gray):
     return max(faces, key=lambda f: f[2] * f[3]) if len(faces) else None
 
 
+def session_people(labels):
+    """{id: name} for this visit: registered students and added people, minus removed ones."""
+    removed = st.session_state.get("removed", set())
+    people = {k: v for k, v in labels.items() if k not in removed}
+    first_new = max(labels, default=-1) + 1
+    for i, name in enumerate(st.session_state.get("students", {})):
+        people[first_new + i] = name
+    return people
+
+
 def session_recogniser(t1, recogniser, labels):
-    """Registered students plus the ones this visitor added. The shared model is never changed."""
+    """Adds this visitor's photos to a private copy. The shared model is never changed."""
     added = st.session_state.get("students", {})
     if not added:
-        return recogniser, labels
+        return recogniser
     own = cv2.face.LBPHFaceRecognizer_create()
     own.read(t1.RECOGNIZER_PATH)
-    labels, faces, ids = dict(labels), [], []
-    for name, samples in added.items():
-        new_id = max(labels, default=-1) + 1
-        labels[new_id] = name
+    faces, ids = [], []
+    for new_id, samples in enumerate(added.values(), start=max(labels, default=-1) + 1):
         for face in samples:
             # mirrored, darker and brighter copies help when there are only a few photos
             for copy in (face, cv2.flip(face, 1), cv2.convertScaleAbs(face, alpha=0.8),
@@ -160,7 +168,17 @@ def session_recogniser(t1, recogniser, labels):
                 faces.append(copy)
                 ids.append(new_id)
     own.update(faces, np.array(ids))
-    return own, labels
+    return own
+
+
+def identify(recogniser, face, people, threshold):
+    """Closest person who has not been removed, or None if nobody is close enough."""
+    collector = cv2.face.StandardCollector_create()
+    recogniser.predict_collect(face, collector)
+    for label, distance in collector.getResults(sorted=True):
+        if label in people:
+            return people[label] if distance < threshold else None
+    return None
 
 
 def register_student():
@@ -172,6 +190,7 @@ def register_student():
     frame = photo("reg", camera=True)
     if frame is not None and st.button("Save this photo"):
         _, _, _, labels, cascade = load("attendance")
+        labels = session_people(labels)
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         face = largest_face(cascade, gray)
         if not name:
@@ -185,13 +204,27 @@ def register_student():
             added.setdefault(name, []).append(cv2.resize(gray[y:y + h, x:x + w], (200, 200)))
             st.success(f"Saved. {name} now has {len(added[name])} photo(s). "
                        "Switch to Take attendance above.")
-    if added:
-        st.write("Added by you:", ", ".join(f"{n} ({len(f)})" for n, f in added.items()))
-        if st.button("Remove the people I added"):
-            for n in added:
-                st.session_state.get("attendance", {}).pop(n, None)
-            added.clear()
-            st.rerun()
+    remove_person()
+
+
+def remove_person():
+    added = st.session_state.setdefault("students", {})
+    removed = st.session_state.setdefault("removed", set())
+    labels = load("attendance")[3]
+    people = session_people(labels)
+    st.subheader("Remove a person")
+    st.caption("This affects only your visit. Reloading the page brings registered students back.")
+    if not people:
+        st.write("Nobody is registered.")
+        return
+    name = st.selectbox("Person", list(people.values()))
+    if st.button("Remove"):
+        if name in added:
+            del added[name]
+        else:
+            removed.update(k for k, v in labels.items() if v == name)
+        st.session_state.get("attendance", {}).pop(name, None)
+        st.rerun()
 
 
 def page_attendance():
@@ -205,14 +238,14 @@ def page_attendance():
     marked = st.session_state.setdefault("attendance", {})
     frame = photo("att", camera=True)
     t1, model, recogniser, labels, cascade = load("attendance")
-    recogniser, labels = session_recogniser(t1, recogniser, labels)
+    recogniser = session_recogniser(t1, recogniser, labels)
+    labels = session_people(labels)
     if frame is not None:
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         out = frame.copy()
         for x, y, w, h in cascade.detectMultiScale(gray, 1.2, 5, minSize=(60, 60)):
             face = gray[y:y + h, x:x + w]
-            label, distance = recogniser.predict(cv2.resize(face, (200, 200)))
-            name = labels.get(label) if distance < t1.MATCH_THRESHOLD else None
+            name = identify(recogniser, cv2.resize(face, (200, 200)), labels, t1.MATCH_THRESHOLD)
             roi = cv2.resize(face, (48, 48))[None, :, :, None].astype("float32")
             emotion = EMOTIONS[int(np.argmax(model(roi, training=False)))]
             if name and name not in marked:
@@ -225,6 +258,9 @@ def page_attendance():
     rows = [{"Name": n, "Date": today, "Status": "Present" if n in marked else "Absent",
              "Emotion": marked.get(n, ("", ""))[0], "Time": marked.get(n, ("", ""))[1]}
             for n in labels.values()]
+    if not rows:
+        st.info("Nobody is registered. Choose Add yourself first.")
+        return
     st.table(rows)
     header = ",".join(rows[0]) + "\n"
     csv = header + "".join(",".join(r.values()) + "\n" for r in rows)

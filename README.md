@@ -32,7 +32,7 @@ Press **Open** next to a task. Models can take a while to load the first time.
 
 `webapp/streamlit_app.py` offers the tasks in a browser. Run it locally with `streamlit run webapp/streamlit_app.py` (after `pip install streamlit`).
 
-It differs from the desktop apps: the camera takes snapshots instead of live video, video processing uses at most 60 frames, and on the attendance page **Add yourself** registers a face for your own visit only (nothing is saved). Time windows use Indian time (IST).
+It differs from the desktop apps: the camera takes snapshots instead of live video, video processing uses at most 60 frames, and on the attendance page **Add yourself** registers a face, and **Remove** takes a person out, for your own visit only (nothing is saved). Time windows use Indian time (IST).
 
 **Demo mode** ignores the time limits of Tasks 1 and 5 for testing and review. It is off by default: a sidebar switch in the web app, a checkbox in Sign Language, and menu option 5 in Attendance.
 
