@@ -2,6 +2,8 @@
 
 An emotion detector (training project) extended with six computer-vision tasks, all opened from one menu.
 
+**Live demo:** https://emotional-detector-internship-vhvctwsbxzkgfz6jpz3jmx.streamlit.app/ (turn on Demo mode in the sidebar to try Attendance and Sign Language at any time)
+
 ## Contents
 - [Quick start](#quick-start)
 - [Project structure](#project-structure)
