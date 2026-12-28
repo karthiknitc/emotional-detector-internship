@@ -3,6 +3,7 @@
 """
 import importlib.util
 import json
+import re
 import sys
 import tempfile
 from datetime import datetime, time
@@ -136,13 +137,75 @@ def page_emotion():
     st.success("Emotion: " + ", ".join(found)) if found else st.info("No face found.")
 
 
+def largest_face(cascade, gray):
+    faces = cascade.detectMultiScale(gray, 1.2, 5, minSize=(60, 60))
+    return max(faces, key=lambda f: f[2] * f[3]) if len(faces) else None
+
+
+def session_recogniser(t1, recogniser, labels):
+    """Registered students plus the ones this visitor added. The shared model is never changed."""
+    added = st.session_state.get("students", {})
+    if not added:
+        return recogniser, labels
+    own = cv2.face.LBPHFaceRecognizer_create()
+    own.read(t1.RECOGNIZER_PATH)
+    labels, faces, ids = dict(labels), [], []
+    for name, samples in added.items():
+        new_id = max(labels, default=-1) + 1
+        labels[new_id] = name
+        for face in samples:
+            # mirrored, darker and brighter copies help when there are only a few photos
+            for copy in (face, cv2.flip(face, 1), cv2.convertScaleAbs(face, alpha=0.8),
+                         cv2.convertScaleAbs(face, alpha=1.2)):
+                faces.append(copy)
+                ids.append(new_id)
+    own.update(faces, np.array(ids))
+    return own, labels
+
+
+def register_student():
+    added = st.session_state.setdefault("students", {})
+    st.caption("Type a name, take a clear front-facing photo and press Save. Two or three photos "
+               "work better than one. Your photos are not saved to the project and are "
+               "forgotten when you close or reload the page.")
+    name = " ".join(re.sub(r"[^\w ]", " ", st.text_input("Name", max_chars=30)).split())
+    frame = photo("reg", camera=True)
+    if frame is not None and st.button("Save this photo"):
+        _, _, _, labels, cascade = load("attendance")
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        face = largest_face(cascade, gray)
+        if not name:
+            st.error("Type a name first.")
+        elif name.lower() in (n.lower() for n in labels.values()):
+            st.error("That name is already registered. Use a different one.")
+        elif face is None:
+            st.error("No face found. Try again, facing the camera in good light.")
+        else:
+            x, y, w, h = face
+            added.setdefault(name, []).append(cv2.resize(gray[y:y + h, x:x + w], (200, 200)))
+            st.success(f"Saved. {name} now has {len(added[name])} photo(s). "
+                       "Switch to Take attendance above.")
+    if added:
+        st.write("Added by you:", ", ".join(f"{n} ({len(f)})" for n, f in added.items()))
+        if st.button("Remove the people I added"):
+            for n in added:
+                st.session_state.get("attendance", {}).pop(n, None)
+            added.clear()
+            st.rerun()
+
+
 def page_attendance():
+    action = st.radio("Action", ["Take attendance", "Add yourself"], horizontal=True)
+    if action == "Add yourself":
+        register_student()
+        return
     if not in_window(time(9, 30), time(10, 0)):
         return
-    st.caption("Recognises only the students registered with the desktop app.")
+    st.caption("Recognises registered students. To try it yourself, choose Add yourself first.")
     marked = st.session_state.setdefault("attendance", {})
     frame = photo("att", camera=True)
     t1, model, recogniser, labels, cascade = load("attendance")
+    recogniser, labels = session_recogniser(t1, recogniser, labels)
     if frame is not None:
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         out = frame.copy()
